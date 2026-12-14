@@ -5882,7 +5882,7 @@ function doPrint(){
   const gmapP = mapaGranel(), grpContP = {};
   rows.forEach(p=>{ const k = normaTxt(String(p.opGranelNumber||'').trim()); grpContP[k] = (grpContP[k]||0)+1; });
   const haGranelP = rows.some(p=>String(p.opGranelNumber||'').trim());
-  const __ph = visaoPrintOcultas(); const NCOLP = 13 - __ph.length; let ultP = null;
+  const __ph = visaoPrintOcultas(); const NCOLP = 14 - __ph.length; let ultP = null;
   const faixaP = p => {
     const gTxt = String(p.opGranelNumber||'').trim(), gKey = normaTxt(gTxt);
     if(!haGranelP || gKey===ultP) return '';
@@ -5901,10 +5901,11 @@ function doPrint(){
       <td class="checkbox-cell">☐</td>
       <td class="mono-cell">${fmtDate(p.date)}</td>
       <td>${acessoEsc(p.resource)}</td>
-      <td><strong>${p.itemCode}</strong><span class="desc-item">${it?it.name:''}</span>${contaminante}${dataAlterada}${p.obs && !visaoComentariosOcultos()?`<div class="obs-print">📝 Obs.: ${acessoEsc(p.obs)}</div>`:''}</td>
+      <td><strong>${p.itemCode}</strong><span class="desc-item">${it?it.name:''}</span>${p.obs && !visaoComentariosOcultos()?`<div class="obs-print">📝 Obs.: ${acessoEsc(p.obs)}</div>`:''}</td>
       <td class="mono-cell" style="font-size:10px">${lotesTxt}</td>
-      <td class="qtd-grande">${fmtL(p.batchLiters)}</td>
-      <td>${fmtL(p.batchUnits)} ${it?it.uom:''}</td>
+      <td>${fmtL(p.batchLiters)}</td>
+      <td class="qtd-grande">${fmtL(p.batchUnits)}</td>
+      <td>${it?it.uom:''}</td>
       <td>${p.opNumber || ''}</td>
       <td>${p.opGranelNumber || ''}</td>
       <td>${acessoEsc(nomeLocalGranel(p.localGranelId))}</td>
@@ -5913,7 +5914,7 @@ function doPrint(){
       <td class="turno-cell">${p.turno3>0?fmtL(p.turno3):''}</td>
     </tr>`;
   }).join('');
-  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th>Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>Nº OP</th><th>Nº OP Granel</th><th>Local. granel</th><th>1º Turno</th><th>2º Turno</th><th>3º Turno</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
+  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th>Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>UM</th><th>Nº OP</th><th>Nº OP Granel</th><th>Local. granel</th><th>1º Turno</th><th>2º Turno</th><th>3º Turno</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
 
   const docHtml = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><title>Lista Mestre de Produção</title>
@@ -5942,7 +5943,7 @@ function doPrint(){
   .tabela-producao td{padding:9px 8px;border:1px solid #ccc;vertical-align:top;}
   .checkbox-cell{text-align:center;font-size:20px;color:#999;}
   .mono-cell{font-family:'IBM Plex Mono',monospace;}
-  .qtd-grande{font-size:16px;font-weight:800;}
+  .qtd-grande{font-size:15px;font-weight:800;}
   .desc-item{font-size:11.5px;color:#667085;display:block;font-weight:400;margin-top:2px;}
   .tag-contam{display:inline-block;margin-top:4px;background:#B8590A;color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:8px;}
   .tag-data-alt{display:inline-block;margin-top:4px;margin-left:4px;background:#8A5A00;color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:8px;}
@@ -10446,7 +10447,7 @@ function visaoFiltrarMatriz(tabelaKey, cab, linhas){
 function visaoSeloOculto(id){ const v = visaoDoUsuario(); return !!(v && v.selos && v.selos.includes(id)); }
 function visaoComentariosOcultos(){ const v = visaoDoUsuario(); return !!(v && v.comentarios===false); }
 // colunas do layout de impressão da Lista Mestre (posição → rótulo equivalente na tela)
-function visaoPrintOcultas(){ const cols = ['✓','Data','Recurso','Item','Lote(s)','Qtd (L)','Qtd (unid.)','Nº OP','Nº OP Granel','Local. granel','1º Turno','2º Turno','3º Turno'], alias = {'Qtd (L)':'Qtd. (L)','Qtd (unid.)':'Qtd. (unid.)','Local. granel':'Localização do Granel'}; const out = []; cols.forEach((c,i)=>{ if(visaoColunaOculta('tblLista', alias[c]||c)) out.push(i); }); return out; }
+function visaoPrintOcultas(){ const cols = ['✓','Data','Recurso','Item','Lote(s)','Qtd (L)','Qtd (unid.)','UM','Nº OP','Nº OP Granel','Local. granel','1º Turno','2º Turno','3º Turno'], alias = {'Qtd (L)':'Qtd. (L)','Qtd (unid.)':'Qtd. (unid.)','Local. granel':'Localização do Granel'}; const out = []; cols.forEach((c,i)=>{ if(visaoColunaOculta('tblLista', alias[c]||c)) out.push(i); }); return out; }
 // comentários desligados: não abre, não grava e não apaga observação
 ['abrirObsLinha','salvarObsLinha','limparObsLinha'].forEach(fn=>{ const orig = window[fn]; if(typeof orig!=='function' || orig.__visao) return; const w = function(...a){ if(visaoComentariosOcultos()){ showToast('Os comentários estão desativados no seu perfil.', 'error'); return; } return orig.apply(this, a); }; if(orig.__guardada) w.__guardada = true; w.__visao = true; window[fn] = w; });
 let __visaoMarcados = false;
@@ -11635,7 +11636,7 @@ function xfVarrer(){
      (quem mexeu em campos diferentes não perde nada; no mesmo campo, vale a última gravação).
    • Cada gravação é avisada em tempo real aos outros navegadores, que atualizam a tela aberta.
    ========================================================================= */
-const APP_BUILD = '2026-12-14.1';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
+const APP_BUILD = '2026-12-14.2';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
 const ONLINE_CFG = (typeof window!=='undefined' && window.MENZOIL_CONFIG) || {};
 const SYNC_COLECOES = ['items','recipes','resources','orders','plan','paradas','refugos','locaisGranel','motivosParada','prioridades','removidasComProducao','comprasAbertas','paramMateriais','gruposReposicao','solicitacoesOP','ordensERP','relatoriosInsumos','relatoriosReposicao','historicoImportacoes','aplicacoesSeguranca','historicoAlteracoes'];
 const SYNC_ESCALARES = ['updatedAt','planConfirmed','planConfirmedAt','clientesLoteMax','depositos','considerarEmProcesso','gruposPorSubgrupo'];   // viram registros da coleção "config"
