@@ -5914,7 +5914,7 @@ function doPrint(){
       <td class="turno-cell">${p.turno3>0?fmtL(p.turno3):''}</td>
     </tr>`;
   }).join('');
-  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th>Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>UM</th><th>Nº OP</th><th>Nº OP Granel</th><th>Local. granel</th><th>1º Turno</th><th>2º Turno</th><th>3º Turno</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
+  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th style="width:21%">Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>UM</th><th>Nº OP</th><th style="width:7%">Nº OP Granel</th><th style="width:7%">Local. granel</th><th>1º Turno</th><th>2º Turno</th><th>3º Turno</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
 
   const docHtml = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><title>Lista Mestre de Produção</title>
@@ -5929,7 +5929,17 @@ function doPrint(){
   .totalrow{font-weight:700;background:#FAFAFA;}
   .brand{display:flex;align-items:center;gap:16px;margin-bottom:4px;}
   .meta{font-size:12px;color:#667085;margin:0;}
-  .resumo-linha{font-size:11px;color:#444;margin:6px 0 10px;border-top:1px solid #ccc;border-bottom:1px solid #ccc;padding:4px 0;}
+  .resumo-tit{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#444;margin:8px 0 3px;}
+  .resumo-box{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
+  .rbx{display:flex;flex-direction:column;border:1px solid #999;border-left:3px solid #FDDA25;padding:1px 6px;font-size:10px;line-height:1.25;}
+  .rbn{font-weight:800;}
+  .rbv{white-space:nowrap;}
+  .rbl{color:#667085;font-size:8.5px;text-transform:uppercase;margin:0 3px 0 6px;}
+  .rbl:first-child{margin-left:0;}
+  .rper{margin-left:auto;}
+  .rper .rbl{margin:0 2px;}
+  .rbt{background:#000;color:#fff;border-color:#000;border-left-color:#FDDA25;}
+  .rbt .rbl{color:#ccc;}
   .turno-cell{min-width:55px;text-align:right;font-weight:700;}
   .dia-bloco{margin-bottom:28px;}
   .dia-header{display:flex;justify-content:space-between;align-items:center;background:#101010;color:#fff;padding:14px 18px;border-radius:8px;margin-bottom:12px;}
@@ -5960,8 +5970,9 @@ function doPrint(){
   <div class="no-print" style="margin-bottom:16px;padding:10px 14px;background:#FFF3CE;border:1px solid #E5DDC9;border-radius:8px;font-size:12.5px;">
     Abra o menu de impressão do seu navegador (Ctrl+P ou ⌘+P) para imprimir esta lista. Ela segue a mesma ordem da Lista Mestre: agrupada por Nº OP Granel, depois por recurso e data.
   </div>
-  <div class="brand"><img src="${LOGO_MENZOIL_H}" alt="Menzoil" style="height:40px;display:block"><div><h1>Lista Mestre de Produção</h1><div class="meta">Período: ${de?fmtDate(de):'início'} a ${ate?fmtDate(ate):'fim'} · Emitido em ${fmtDate(todayISO())}</div></div></div>
-  <div class="resumo-linha"><strong>Resumo por recurso (L, planejado / efetivo):</strong> ${resumo.map(r=>`${acessoEsc(r.resource)} <strong>${fmtL(r.planejado)}</strong> / ${r.efetivo?fmtL(r.efetivo):'—'}`).join(' &nbsp;·&nbsp; ')} &nbsp;·&nbsp; <strong>Total ${fmtL(totalPlanejado)} / ${totalEfetivo?fmtL(totalEfetivo):'—'}</strong></div>
+  <div class="brand"><img src="${LOGO_MENZOIL_H}" alt="Menzoil" style="height:40px;display:block"><div><h1>Lista Mestre de Produção</h1><div class="meta">Emitido em ${fmtDate(todayISO())}</div></div><div class="rbx rper"><span class="rbn">Período da lista</span><span class="rbv"><b>${de?fmtDate(de):'início'}</b> <span class="rbl">a</span> <b>${ate?fmtDate(ate):'fim'}</b></span></div></div>
+  <div class="resumo-tit">Resumo por recurso (litros)</div>
+  <div class="resumo-box">${resumo.map(r=>`<span class="rbx"><span class="rbn">${acessoEsc(r.resource)}</span><span class="rbv"><span class="rbl">Plan.</span><b>${fmtL(r.planejado)}</b><span class="rbl">Efet.</span><b>${r.efetivo?fmtL(r.efetivo):'—'}</b></span></span>`).join('')}<span class="rbx rbt"><span class="rbn">Total</span><span class="rbv"><span class="rbl">Plan.</span><b>${fmtL(totalPlanejado)}</b><span class="rbl">Efet.</span><b>${totalEfetivo?fmtL(totalEfetivo):'—'}</b></span></span></div>
 
   ${blocosHtml || '<div class="empty">Nenhuma linha planejada neste filtro.</div>'}
 
@@ -11636,7 +11647,7 @@ function xfVarrer(){
      (quem mexeu em campos diferentes não perde nada; no mesmo campo, vale a última gravação).
    • Cada gravação é avisada em tempo real aos outros navegadores, que atualizam a tela aberta.
    ========================================================================= */
-const APP_BUILD = '2026-12-14.2';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
+const APP_BUILD = '2026-12-14.3';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
 const ONLINE_CFG = (typeof window!=='undefined' && window.MENZOIL_CONFIG) || {};
 const SYNC_COLECOES = ['items','recipes','resources','orders','plan','paradas','refugos','locaisGranel','motivosParada','prioridades','removidasComProducao','comprasAbertas','paramMateriais','gruposReposicao','solicitacoesOP','ordensERP','relatoriosInsumos','relatoriosReposicao','historicoImportacoes','aplicacoesSeguranca','historicoAlteracoes'];
 const SYNC_ESCALARES = ['updatedAt','planConfirmed','planConfirmedAt','clientesLoteMax','depositos','considerarEmProcesso','gruposPorSubgrupo'];   // viram registros da coleção "config"
