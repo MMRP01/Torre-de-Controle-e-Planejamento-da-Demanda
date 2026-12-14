@@ -1399,7 +1399,7 @@ const fmtL = n => __nfPtBR.format(Math.round((n||0)*100)/100);
 const fmtDate = iso => iso ? new Date(iso+'T00:00:00').toLocaleDateString('pt-BR') : '—';
 const uid = () => Math.random().toString(36).slice(2,9);
 
-let DB = {"updatedAt":"2026-11-18","items":[],"recipes":[],"resources":[],"orders":[],"plan":[],"motivosParada":[{"id":"mp01","nome":"Troca de Setup / Changeover","tipo":"Programada"},{"id":"mp02","nome":"Manutenção Preventiva","tipo":"Programada"},{"id":"mp03","nome":"Limpeza / CIP","tipo":"Programada"},{"id":"mp04","nome":"Refeição / Intervalo","tipo":"Programada"},{"id":"mp05","nome":"Reunião / Treinamento","tipo":"Programada"},{"id":"mp06","nome":"Sem Programação (ocioso)","tipo":"Programada"},{"id":"mp07","nome":"Quebra de Equipamento (Manutenção Corretiva)","tipo":"Não Programada"},{"id":"mp08","nome":"Falta de Insumo / Matéria-Prima","tipo":"Não Programada"},{"id":"mp09","nome":"Falta de Operador","tipo":"Não Programada"},{"id":"mp10","nome":"Falta de Energia / Utilidades","tipo":"Não Programada"},{"id":"mp11","nome":"Ajuste de Qualidade / Retrabalho","tipo":"Não Programada"},{"id":"mp12","nome":"Espera de Liberação de Qualidade","tipo":"Não Programada"},{"id":"mp13","nome":"Outros","tipo":"Não Programada"}],"paradas":[],"planConfirmed":false,"planConfirmedAt":null,"prioridades":[],"refugos":[],"locaisGranel":[],"comprasAbertas":[],"paramMateriais":[],"gruposReposicao":[]};
+let DB = {"updatedAt":"2026-12-14","items":[],"recipes":[],"resources":[],"orders":[],"plan":[],"motivosParada":[{"id":"mp01","nome":"Troca de Setup / Changeover","tipo":"Programada"},{"id":"mp02","nome":"Manutenção Preventiva","tipo":"Programada"},{"id":"mp03","nome":"Limpeza / CIP","tipo":"Programada"},{"id":"mp04","nome":"Refeição / Intervalo","tipo":"Programada"},{"id":"mp05","nome":"Reunião / Treinamento","tipo":"Programada"},{"id":"mp06","nome":"Sem Programação (ocioso)","tipo":"Programada"},{"id":"mp07","nome":"Quebra de Equipamento (Manutenção Corretiva)","tipo":"Não Programada"},{"id":"mp08","nome":"Falta de Insumo / Matéria-Prima","tipo":"Não Programada"},{"id":"mp09","nome":"Falta de Operador","tipo":"Não Programada"},{"id":"mp10","nome":"Falta de Energia / Utilidades","tipo":"Não Programada"},{"id":"mp11","nome":"Ajuste de Qualidade / Retrabalho","tipo":"Não Programada"},{"id":"mp12","nome":"Espera de Liberação de Qualidade","tipo":"Não Programada"},{"id":"mp13","nome":"Outros","tipo":"Não Programada"}],"paradas":[],"planConfirmed":false,"planConfirmedAt":null,"prioridades":[],"refugos":[],"locaisGranel":[],"comprasAbertas":[],"paramMateriais":[],"gruposReposicao":[]};
 
 // itemByCode é chamado milhares de vezes durante a renderização — um índice (Map) evita
 // refazer uma busca linear em todos os itens a cada chamada, o que ficava lento com volumes grandes.
@@ -2607,12 +2607,17 @@ function downloadTemplate(kind){
   const a = document.createElement('a'); a.href=url; a.download=`modelo_${kind}.csv`; a.click();
 }
 
-async function runImport(kind, inputId, modeId, reportId){
+async function runImport(kind, inputId, modeId, reportId, confirmado){
   const fileInput = document.getElementById(inputId);
   const file = fileInput.files[0];
   if(!file){ alert('Selecione um arquivo antes de importar.'); return; }
   const mode = modeId ? (document.querySelector(`input[name="${modeId}"]:checked`)?.value || 'upsert') : 'upsert';
   const def = IMPORT_DEFS[kind];
+  if(kind==='estoque' && mode==='replace' && !confirmado){   // substituir 100% zera os itens que não vieram: confirma antes
+    customConfirm('Substituir 100% o estoque?\n\nOs itens que NÃO estiverem neste arquivo ficarão com o estoque e o estoque em processo ZERADOS. Os itens do arquivo terão o saldo trocado pelo do arquivo.\n\nUse esta opção só com o relatório COMPLETO do ERP. Em dúvida, exporte um backup antes (Importação de Dados → Exportar backup).', ()=>runImport(kind, inputId, modeId, reportId, true), ()=>{});
+    return;
+  }
+  if(kind==='estoque') ESTQ.tocados = new Set();   // quais itens vieram no arquivo (para o "Substituir 100%")
   let rawRows;
   try{ rawRows = await readSpreadsheet(file); }
   catch(err){ document.getElementById(reportId).innerHTML = `<div class="note" style="border-color:var(--danger)">Erro ao ler o arquivo: ${err.message}</div>`;
@@ -2739,10 +2744,12 @@ async function runImport(kind, inputId, modeId, reportId){
       const existing = itemByCode(out.itemCode);
       if(!existing){ report.push({line:idx+2, status:'error', msg:`Item ${out.itemCode} não encontrado — cadastre-o antes de importar o estoque.`}); errors++; return; }
       const stockVal = out.stock ?? 0; // planilha em branco = sem estoque (0), não é erro
-      existing.stock = stockVal; delete existing.stockDep; if(out.stockProc!==undefined) existing.stockProc = out.stockProc;   // layout simples: o saldo vale como veio
+      existing.stock = stockVal; delete existing.stockDep; ESTQ.tocados.add(existing.code); if(out.stockProc!==undefined) existing.stockProc = out.stockProc;   // layout simples: o saldo vale como veio
       report.push({line:idx+2, status:'update', msg:`Estoque de ${out.itemCode} atualizado para ${stockVal}.`}); updated++;
     });
   }
+
+  if(kind==='estoque' && mode==='replace') updated += estoqueSubstituirNaoVindos(report);   // "Substituir 100%": zera os itens que não vieram no arquivo
 
   if(kind==='prioridades'){
     DB.prioridadeBatchCounter = (DB.prioridadeBatchCounter||0) + 1;
@@ -2935,7 +2942,7 @@ function renderImportacao(){
     {kind:'itens', title:'Itens / Produtos', desc:'Cadastro completo de itens: código, descrição, unidade de medida, litros por unidade, aplicação, grupo, subgrupo, capacidade máxima do lote, recurso e estoque atual.', showMode:true},
     {kind:'receitas', title:'Receitas', desc:'Consumo de cada insumo por unidade do produto acabado. Produto e Insumo precisam existir no cadastro de Itens.', showMode:true},
     {kind:'pedidos', title:'Carteira de Pedidos em Aberto', desc:'Pedidos a atender. O Item precisa existir no cadastro de Itens. Para um pedido com vários itens, repita o mesmo "Número do Pedido" em uma linha para cada item.', showMode:true},
-    {kind:'estoque', title:'Estoque Atual', desc:'Atualiza somente o saldo de estoque dos itens já cadastrados, pelo código do item. Aceita a planilha simples (Código, Estoque Atual e, se quiser, Em Processo) ou o relatório do ERP com uma coluna por depósito, que usa a classificação de depósitos abaixo.', showMode:false},
+    {kind:'estoque', title:'Estoque Atual', desc:'Atualiza somente o saldo de estoque dos itens já cadastrados, pelo código do item. Aceita a planilha simples (Código, Estoque Atual e, se quiser, Em Processo) ou o relatório do ERP com uma coluna por depósito, que usa a classificação de depósitos abaixo. Escolha <strong>Atualizar</strong> (os itens que não vieram no arquivo <strong>mantêm</strong> o saldo atual) ou <strong>Substituir 100%</strong> (os itens que não vieram no arquivo ficam com estoque e estoque em processo <strong>zerados</strong>: use com o relatório COMPLETO do ERP).', showMode:true, modoUp:'Atualizar os itens do arquivo (os que não vieram mantêm o saldo atual)', modoRep:'Substituir 100% (os itens que não vieram no arquivo ficam zerados)'},
     {kind:'compras', title:'Pedidos de Compra em Aberto', desc:'Entregas de insumos programadas: pedido, item, quantidade e data prevista de chegada. A cada importação a lista é SUBSTITUÍDA (os pedidos já recebidos saem do ERP). Data anterior a hoje conta como chegando hoje. Alimenta o Planejamento de Materiais.', showMode:false},
     {kind:'parametros', title:'Estoque de Segurança e Prazo de Entrega', desc:'Por item: estoque de segurança e prazo de entrega em dias corridos. Célula em branco não apaga o valor que já existe. Alimenta o Planejamento de Materiais.', showMode:true},
     {kind:'ordenserp', title:'Ordens de Produção do ERP (componentes)', desc:'Relatório do ERP com o Nº da OP, o item, a quantidade e os componentes de cada OP (envase e granel). Alimenta o Relatório de insumos da Lista Mestre. Atualizar substitui os dados das OPs que vierem no arquivo e mantém as demais; só entram como insumo os componentes INS-…; recursos e mão de obra são ignorados.', showMode:true},
@@ -2956,8 +2963,8 @@ function renderImportacao(){
         <input type="file" id="${inputId}" accept=".xlsx,.xls,.csv">
       </div>
       ${s.showMode?`<div class="import-modes">
-        <label><input type="radio" name="${modeId}" value="upsert" checked> Adicionar / atualizar por código</label>
-        <label><input type="radio" name="${modeId}" value="replace"> Substituir toda a base atual</label>
+        <label><input type="radio" name="${modeId}" value="upsert" checked> ${s.modoUp||'Adicionar / atualizar por código'}</label>
+        <label><input type="radio" name="${modeId}" value="replace"> ${s.modoRep||'Substituir toda a base atual'}</label>
       </div>`:''}
       <button class="btn btn-primary" style="margin-top:12px" onclick="runImport('${s.kind}','${inputId}', ${s.showMode? `'${modeId}'`:'null'}, '${repId}')">↑ Importar</button>
       <div id="${repId}"></div>
@@ -5875,7 +5882,7 @@ function doPrint(){
   const gmapP = mapaGranel(), grpContP = {};
   rows.forEach(p=>{ const k = normaTxt(String(p.opGranelNumber||'').trim()); grpContP[k] = (grpContP[k]||0)+1; });
   const haGranelP = rows.some(p=>String(p.opGranelNumber||'').trim());
-  const __ph = visaoPrintOcultas(); const NCOLP = 12 - __ph.length; let ultP = null;
+  const __ph = visaoPrintOcultas(); const NCOLP = 13 - __ph.length; let ultP = null;
   const faixaP = p => {
     const gTxt = String(p.opGranelNumber||'').trim(), gKey = normaTxt(gTxt);
     if(!haGranelP || gKey===ultP) return '';
@@ -5901,24 +5908,28 @@ function doPrint(){
       <td>${p.opNumber || ''}</td>
       <td>${p.opGranelNumber || ''}</td>
       <td>${acessoEsc(nomeLocalGranel(p.localGranelId))}</td>
-      <td class="linha-vazia-cell"></td>
-      <td class="linha-vazia-cell"></td>
+      <td class="turno-cell">${p.turno1>0?fmtL(p.turno1):''}</td>
+      <td class="turno-cell">${p.turno2>0?fmtL(p.turno2):''}</td>
+      <td class="turno-cell">${p.turno3>0?fmtL(p.turno3):''}</td>
     </tr>`;
   }).join('');
-  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th>Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>Nº OP</th><th>Nº OP Granel</th><th>Local. granel</th><th>Qtd. Real</th><th>Assinatura / Hora</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
+  const blocosHtml = rows.length ? `<table class="tabela-producao"><thead><tr><th style="width:28px">✓</th><th>Data</th><th>Recurso</th><th>Item</th><th>Lote(s)</th><th>Qtd (L)</th><th>Qtd (unid.)</th><th>Nº OP</th><th>Nº OP Granel</th><th>Local. granel</th><th>1º Turno</th><th>2º Turno</th><th>3º Turno</th></tr></thead><tbody>${linhasPrint}</tbody></table>` : '';
 
   const docHtml = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><title>Lista Mestre de Produção</title>
 <style> ${__ph.map(i=>`.tabela-producao tr:not(.grp-granel) > *:nth-child(${i+1}){display:none}`).join('')}
-  @page{ margin:14mm; }
-  body{font-family:'Inter',Arial,sans-serif;padding:24px;color:#161616;}
-  h1{font-size:20px;margin-bottom:2px;}
-  table{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:22px;}
+  @page{ size:A4 landscape; margin:7mm; }
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  body{font-family:'Inter',Arial,sans-serif;padding:0;margin:0;color:#161616;}
+  h1{font-size:18px;margin:0 0 2px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:16px;}
   th,td{padding:6px 8px;border:1px solid #ccc;text-align:left;}
-  th{background:#F0F1F4;}
+  th{background:#000;color:#fff;}
   .totalrow{font-weight:700;background:#FAFAFA;}
-  .brand{display:flex;align-items:center;gap:10px;margin-bottom:4px;}
-  .meta{font-size:12px;color:#667085;margin-bottom:18px;}
+  .brand{display:flex;align-items:center;gap:16px;margin-bottom:4px;}
+  .meta{font-size:12px;color:#667085;margin:0;}
+  .resumo-linha{font-size:11px;color:#444;margin:6px 0 10px;border-top:1px solid #ccc;border-bottom:1px solid #ccc;padding:4px 0;}
+  .turno-cell{min-width:55px;text-align:right;font-weight:700;}
   .dia-bloco{margin-bottom:28px;}
   .dia-header{display:flex;justify-content:space-between;align-items:center;background:#101010;color:#fff;padding:14px 18px;border-radius:8px;margin-bottom:12px;}
   .dia-data{font-size:22px;font-weight:800;line-height:1.1;}
@@ -5926,17 +5937,17 @@ function doPrint(){
   .dia-total{font-size:15px;font-weight:800;color:#FFD200;}
   .recurso-bloco{margin-bottom:18px;}
   .recurso-header{background:#FFE79A;padding:8px 14px;font-weight:800;font-size:13px;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;}
-  .tabela-producao{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:6px;}
-  .tabela-producao th{background:#F0F1F4;padding:7px 8px;border:1px solid #ccc;text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.02em;}
-  .tabela-producao td{padding:10px 8px;border:1px solid #ccc;vertical-align:top;}
+  .tabela-producao{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:6px;}
+  .tabela-producao th{background:#000;color:#fff;padding:8px 8px;border:1px solid #000;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.02em;}
+  .tabela-producao td{padding:9px 8px;border:1px solid #ccc;vertical-align:top;}
   .checkbox-cell{text-align:center;font-size:20px;color:#999;}
   .mono-cell{font-family:'IBM Plex Mono',monospace;}
   .qtd-grande{font-size:16px;font-weight:800;}
-  .desc-item{font-size:10.5px;color:#667085;display:block;font-weight:400;margin-top:2px;}
+  .desc-item{font-size:11.5px;color:#667085;display:block;font-weight:400;margin-top:2px;}
   .tag-contam{display:inline-block;margin-top:4px;background:#B8590A;color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:8px;}
   .tag-data-alt{display:inline-block;margin-top:4px;margin-left:4px;background:#8A5A00;color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:8px;}
   .linha-vazia-cell{min-width:80px;}
-  .assinatura-rodape{margin-top:30px;display:flex;gap:50px;}
+  .assinatura-rodape{margin-top:18px;display:flex;gap:50px;}
   .assinatura-rodape div{flex:1;border-top:1px solid #999;padding-top:6px;font-size:11px;color:#667085;text-align:center;}
   .obs-print{margin-top:5px;padding:4px 8px;background:#FFF0B3;border-left:3px solid #FDDA25;font-size:11px;font-weight:700;color:#5C4A00;}
   .grp-granel td{background:#E8EEF7;font-weight:700;padding:7px 10px;font-size:12px;border:1px solid #ccc;}
@@ -5948,18 +5959,8 @@ function doPrint(){
   <div class="no-print" style="margin-bottom:16px;padding:10px 14px;background:#FFF3CE;border:1px solid #E5DDC9;border-radius:8px;font-size:12.5px;">
     Abra o menu de impressão do seu navegador (Ctrl+P ou ⌘+P) para imprimir esta lista. Ela segue a mesma ordem da Lista Mestre: agrupada por Nº OP Granel, depois por recurso e data.
   </div>
-  <div class="brand" style="margin-bottom:10px"><img src="${LOGO_MENZOIL_H}" alt="Menzoil" style="height:46px;display:block"></div>
-  <h1>Lista Mestre de Produção</h1>
-  <div class="meta">Período: ${de?fmtDate(de):'início'} a ${ate?fmtDate(ate):'fim'} · Emitido em ${fmtDate(todayISO())}</div>
-
-  <h2 style="font-size:14px;margin-bottom:8px">Resumo por recurso (litros)</h2>
-  <table>
-    <thead><tr><th>Recurso</th><th>Planejado (L)</th><th>Efetivo (L)</th></tr></thead>
-    <tbody>
-      ${resumo.map(r=>`<tr><td>${r.resource}</td><td>${fmtL(r.planejado)}</td><td>${r.efetivo?fmtL(r.efetivo):'—'}</td></tr>`).join('')}
-      <tr class="totalrow"><td>Total</td><td>${fmtL(totalPlanejado)}</td><td>${totalEfetivo?fmtL(totalEfetivo):'—'}</td></tr>
-    </tbody>
-  </table>
+  <div class="brand"><img src="${LOGO_MENZOIL_H}" alt="Menzoil" style="height:40px;display:block"><div><h1>Lista Mestre de Produção</h1><div class="meta">Período: ${de?fmtDate(de):'início'} a ${ate?fmtDate(ate):'fim'} · Emitido em ${fmtDate(todayISO())}</div></div></div>
+  <div class="resumo-linha"><strong>Resumo por recurso (L, planejado / efetivo):</strong> ${resumo.map(r=>`${acessoEsc(r.resource)} <strong>${fmtL(r.planejado)}</strong> / ${r.efetivo?fmtL(r.efetivo):'—'}`).join(' &nbsp;·&nbsp; ')} &nbsp;·&nbsp; <strong>Total ${fmtL(totalPlanejado)} / ${totalEfetivo?fmtL(totalEfetivo):'—'}</strong></div>
 
   ${blocosHtml || '<div class="empty">Nenhuma linha planejada neste filtro.</div>'}
 
@@ -10445,7 +10446,7 @@ function visaoFiltrarMatriz(tabelaKey, cab, linhas){
 function visaoSeloOculto(id){ const v = visaoDoUsuario(); return !!(v && v.selos && v.selos.includes(id)); }
 function visaoComentariosOcultos(){ const v = visaoDoUsuario(); return !!(v && v.comentarios===false); }
 // colunas do layout de impressão da Lista Mestre (posição → rótulo equivalente na tela)
-function visaoPrintOcultas(){ const cols = ['✓','Data','Recurso','Item','Lote(s)','Qtd (L)','Qtd (unid.)','Nº OP','Nº OP Granel','Local. granel','Qtd. Real','Assinatura / Hora'], alias = {'Qtd (L)':'Qtd. (L)','Qtd (unid.)':'Qtd. (unid.)','Local. granel':'Localização do Granel'}; const out = []; cols.forEach((c,i)=>{ if(visaoColunaOculta('tblLista', alias[c]||c)) out.push(i); }); return out; }
+function visaoPrintOcultas(){ const cols = ['✓','Data','Recurso','Item','Lote(s)','Qtd (L)','Qtd (unid.)','Nº OP','Nº OP Granel','Local. granel','1º Turno','2º Turno','3º Turno'], alias = {'Qtd (L)':'Qtd. (L)','Qtd (unid.)':'Qtd. (unid.)','Local. granel':'Localização do Granel'}; const out = []; cols.forEach((c,i)=>{ if(visaoColunaOculta('tblLista', alias[c]||c)) out.push(i); }); return out; }
 // comentários desligados: não abre, não grava e não apaga observação
 ['abrirObsLinha','salvarObsLinha','limparObsLinha'].forEach(fn=>{ const orig = window[fn]; if(typeof orig!=='function' || orig.__visao) return; const w = function(...a){ if(visaoComentariosOcultos()){ showToast('Os comentários estão desativados no seu perfil.', 'error'); return; } return orig.apply(this, a); }; if(orig.__guardada) w.__guardada = true; w.__visao = true; window[fn] = w; });
 let __visaoMarcados = false;
@@ -10537,6 +10538,17 @@ function recalcularEstoquePorDepositos(){
   (DB.items||[]).forEach(i=>{ if(!i.stockDep) return; let e = 0, p = 0; for(const [k,v] of Object.entries(i.stockDep)){ const c = depositoClasse(k); if(c==='estoque') e += v; else if(c==='processo') p += v; } i.stock = Math.round(e*1e6)/1e6; i.stockProc = Math.round(p*1e6)/1e6; });
 }
 /* a importação pode acrescentar depósitos novos: por isso usa depositosConfig(true), que grava */
+/* "Substituir 100%" do Estoque Atual: os itens que NÃO vieram no arquivo ficam com estoque e estoque em processo zerados (e sem saldo por depósito).
+   Proteção: se o arquivo não teve nenhum item válido, NADA é zerado. Só mexe nos itens que tinham saldo (não cria campo nos que já eram zero). */
+const ESTQ = {tocados:new Set()};
+function estoqueSubstituirNaoVindos(report){
+  const toc = ESTQ.tocados;
+  if(!toc.size){ report.push({line:'—', status:'error', msg:'Substituir 100%: nenhum item válido no arquivo — NADA foi zerado (os saldos atuais foram mantidos).'}); return 0; }
+  const zerados = [];
+  (DB.items||[]).forEach(i=>{ if(toc.has(i.code)) return; const tinha = (Number(i.stock)||0)!==0 || (Number(i.stockProc)||0)!==0 || (i.stockDep && Object.keys(i.stockDep).length>0); if(!tinha) return; i.stock = 0; i.stockProc = 0; delete i.stockDep; zerados.push(i.code); });
+  report.push({line:'—', status:'update', msg: zerados.length ? `Substituir 100%: ${zerados.length} item(ns) que não vieram no arquivo tiveram o estoque e o estoque em processo ZERADOS: ${zerados.slice(0,15).join(', ')}${zerados.length>15?'…':''}.` : 'Substituir 100%: todos os itens com saldo vieram no arquivo (nada a zerar).'});
+  return zerados.length;
+}
 function importarEstoqueDepositos(rawRows, lay, report){
   const cfg = depositosConfig(true); let atual = 0; const fora = [], novos = new Map(); let e = 0, p = 0;
   lay.depKeys.forEach(k=>{ if(!depositoClasse(k)){ cfg.ignorar.push(k); novos.set(k, 0); } });   // depósito nunca visto: entra como "Ignorar" até ser classificado
@@ -10544,7 +10556,7 @@ function importarEstoqueDepositos(rawRows, lay, report){
     const cod = String(raw[lay.codKey]==null ? '' : raw[lay.codKey]).trim(); if(!cod) return;
     const it = itemByCode(cod); if(!it){ fora.push(cod); return; }
     const dep = {}; lay.depKeys.forEach(k=>{ const v = parseNumberFlexible(raw[k]); if(v===undefined || !isFinite(v) || v===0) return; dep[k] = v; if(novos.has(k)) novos.set(k, novos.get(k)+v); });
-    it.stockDep = dep; atual++;
+    it.stockDep = dep; ESTQ.tocados.add(it.code); atual++;
   });
   recalcularEstoquePorDepositos();
   (DB.items||[]).forEach(i=>{ if(i.stockDep){ e += i.stock||0; p += i.stockProc||0; } });
@@ -11623,7 +11635,7 @@ function xfVarrer(){
      (quem mexeu em campos diferentes não perde nada; no mesmo campo, vale a última gravação).
    • Cada gravação é avisada em tempo real aos outros navegadores, que atualizam a tela aberta.
    ========================================================================= */
-const APP_BUILD = '2026-11-13.7';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
+const APP_BUILD = '2026-12-14.1';   // carimbo da versão (aparece nas telas de entrada/erro e no diagnostico.html: mostra se alguém está com uma cópia antiga)
 const ONLINE_CFG = (typeof window!=='undefined' && window.MENZOIL_CONFIG) || {};
 const SYNC_COLECOES = ['items','recipes','resources','orders','plan','paradas','refugos','locaisGranel','motivosParada','prioridades','removidasComProducao','comprasAbertas','paramMateriais','gruposReposicao','solicitacoesOP','ordensERP','relatoriosInsumos','relatoriosReposicao','historicoImportacoes','aplicacoesSeguranca','historicoAlteracoes'];
 const SYNC_ESCALARES = ['updatedAt','planConfirmed','planConfirmedAt','clientesLoteMax','depositos','considerarEmProcesso','gruposPorSubgrupo'];   // viram registros da coleção "config"
